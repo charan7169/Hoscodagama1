@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User identity, role, medical ID, and staff affiliation profile stored under users/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Authenticated Firebase UID" },
+        "userId": { "type": "string", "description": "Authenticated Firebase UID (legacy mirror)" },
+        "email": { "type": "string", "description": "User account email" },
+        "displayName": { "type": "string", "description": "Full name for responder identification" },
+        "role": { "type": "string", "enum": ["CITIZEN", "DOCTOR", "DRIVER"], "description": "Role-based access level; clients may only self-create CITIZEN" },
+        "hospitalId": { "type": "string", "description": "Assigned hospital ID for DOCTOR or DRIVER provisioned by web portal" },
+        "hospitalName": { "type": "string", "description": "Assigned hospital name for DOCTOR or DRIVER" },
+        "department": { "type": "string", "description": "Clinical department or ambulance unit team" },
+        "unitCallsign": { "type": "string", "description": "Ambulance unit callsign for DRIVER" },
+        "dutyStatus": { "type": "string", "enum": ["ON_DUTY", "PAUSED", "OFF_DUTY"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "bloodType": { "type": "string", "enum": ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-", "UNKNOWN"] },
+        "allergies": { "type": "string", "description": "Known drug or food allergies" },
+        "medications": { "type": "string", "description": "Active daily medications" },
+        "conditions": { "type": "string", "description": "Chronic medical conditions" },
+        "emergencyContactName": { "type": "string", "description": "Primary emergency contact name" },
+        "emergencyContactPhone": { "type": "string", "description": "Primary emergency contact phone" },
+        "organDonor": { "type": "boolean", "description": "Organ donor registry flag" },
+        "handoffBrief": { "type": "string", "description": "AI-generated SBAR responder handoff brief" },
+        "insuranceSummary": { "type": "string", "description": "Attached insurance & portfolio summary" },
+        "healthDocumentsCount": { "type": "integer", "description": "Count of Health Portfolio attachments" },
+        "latestHeartRateBpm": { "type": "integer", "description": "Latest reported heart rate in BPM" },
+        "latestSpo2Percent": { "type": "integer", "description": "Latest blood oxygen saturation percentage" },
+        "latestBp": { "type": "string", "description": "Latest blood pressure reading (e.g. 120/80)" },
+        "latestRhythmStatus": { "type": "string", "description": "Latest cardiac rhythm assessment" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["displayName", "role", "updatedAt"]
+    },
+    "HealthDocument": {
+      "title": "HealthDocument",
+      "description": "Citizen Health Portfolio attachment (insurance card, lab report, prescription, or photo) stored under users/{userId}/health_documents/{docId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["INSURANCE", "HEALTH_RECORD", "LAB_REPORT", "PRESCRIPTION", "PHOTO"] },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "localUri": { "type": "string" },
+        "thumbnailBase64": { "type": "string" },
+        "extractedNote": { "type": "string" },
+        "sharedWithHospitals": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "mimeType", "sharedWithHospitals", "createdAt", "updatedAt"]
+    },
+    "Hospital": {
+      "title": "Hospital",
+      "description": "Hospital facility registered by Hospital Web Admin, shared across web and mobile apps.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "phone": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "erWaitMinutes": { "type": "integer" },
+        "icuBedsAvailable": { "type": "integer" },
+        "specialties": { "type": "array", "items": { "type": "string" } },
+        "staffEmails": { "type": "array", "items": { "type": "string" } },
+        "doctorCount": { "type": "integer" },
+        "driverCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "name", "latitude", "longitude", "erWaitMinutes", "icuBedsAvailable"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Doctor or Ambulance Driver pre-registered by Hospital Web Admin under a designated hospital.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Lowercase email of the doctor or driver" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["DOCTOR", "DRIVER"] },
+        "hospitalId": { "type": "string" },
+        "hospitalName": { "type": "string" },
+        "department": { "type": "string" },
+        "unitCallsign": { "type": "string" },
+        "dutyStatus": { "type": "string", "enum": ["ON_DUTY", "PAUSED", "OFF_DUTY"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "hospitalId", "hospitalName", "dutyStatus", "updatedAt"]
+    },
+    "DispatchRecord": {
+      "title": "DispatchRecord",
+      "description": "Shared SOS dispatch linking Citizen, Ambulance Driver navigation/onboarding, and Hospital Doctor telemetry.",
+      "type": "object",
+      "properties": {
+        "citizenUid": { "type": "string" },
+        "citizenName": { "type": "string" },
+        "citizenEmail": { "type": "string" },
+        "bloodType": { "type": "string" },
+        "allergies": { "type": "string" },
+        "conditions": { "type": "string" },
+        "medications": { "type": "string" },
+        "handoffBrief": { "type": "string" },
+        "doctorBrief": { "type": "string" },
+        "insuranceSummary": { "type": "string" },
+        "healthDocumentsCount": { "type": "integer" },
+        "hospitalId": { "type": "string" },
+        "hospitalName": { "type": "string" },
+        "hospitalStaffEmails": { "type": "array", "items": { "type": "string" } },
+        "assignedDriverEmail": { "type": "string" },
+        "assignedUnit": { "type": "string" },
+        "category": { "type": "string", "enum": ["CARDIAC", "TRAUMA", "RESPIRATORY", "NEURO", "GENERAL"] },
+        "triageLevel": { "type": "string", "enum": ["IMMEDIATE", "URGENT", "MINIMAL"] },
+        "status": {
+          "type": "string",
+          "enum": ["DISPATCHED", "EN_ROUTE_TO_PATIENT", "PATIENT_ONBOARDED", "EN_ROUTE_TO_HOSPITAL", "ARRIVED_AT_ER", "RESOLVED", "CANCELLED"]
+        },
+        "etaMinutes": { "type": "integer" },
+        "heartRateBpm": { "type": "integer" },
+        "spo2Percent": { "type": "integer" },
+        "bpText": { "type": "string" },
+        "rhythmStatus": { "type": "string" },
+        "notes": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "pickupAddress": { "type": "string" },
+        "traumaBay": { "type": "string" },
+        "admittingDiagnosis": { "type": "string" },
+        "treatmentNotes": { "type": "string" },
+        "treatmentNotesVerified": { "type": "boolean" },
+        "verifiedByDoctorName": { "type": "string" },
+        "driverLat": { "type": "number" },
+        "driverLng": { "type": "number" },
+        "driverHeading": { "type": "number" },
+        "driverSpeedMps": { "type": "number" },
+        "driverAccuracyMeters": { "type": "number" },
+        "driverLocationUpdatedAt": { "type": "string", "format": "date-time" },
+        "hospitalLat": { "type": "number" },
+        "hospitalLng": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["citizenUid", "citizenName", "hospitalId", "hospitalName", "category", "triageLevel", "status", "assignedUnit", "etaMinutes", "latitude", "longitude", "createdAt", "updatedAt"]
+    },
+    "EmergencyIncident": {
+      "title": "EmergencyIncident",
+      "description": "Legacy citizen subcollection SOS incident record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["CARDIAC", "TRAUMA", "RESPIRATORY", "NEURO", "GENERAL"] },
+        "triageLevel": { "type": "string", "enum": ["IMMEDIATE", "URGENT", "MINIMAL"] },
+        "status": { "type": "string", "enum": ["DISPATCHED", "EN_ROUTE", "ON_SCENE", "RESOLVED", "CANCELLED"] },
+        "notes": { "type": "string" },
+        "aiSummary": { "type": "string" },
+        "assignedUnit": { "type": "string" },
+        "etaMinutes": { "type": "integer" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "triageLevel", "status", "assignedUnit", "etaMinutes", "latitude", "longitude", "createdAt", "updatedAt"]
+    },
+    "TriageMessage": {
+      "title": "TriageMessage",
+      "description": "Multi-turn Gemini Emergency Triage and First-Aid conversation turn.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sender": { "type": "string", "enum": ["USER", "MODEL"] },
+        "text": { "type": "string" },
+        "triageTag": { "type": "string", "enum": ["IMMEDIATE", "URGENT", "MINIMAL", "INFO"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sender", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private citizen medical ID profile isolated to the authenticated owner."
+    },
+    "/users/{userId}/health_documents/{docId}": {
+      "schema": { "$ref": "#/entities/HealthDocument" },
+      "description": "Citizen Health Portfolio documents & photos (insurance, lab reports, prescriptions) shareable with ER Doctors."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/Hospital" },
+      "description": "Hospital directory managed by Hospital Web Admin and queried by RAG & SOS dispatch."
+    },
+    "/staff_directory/{emailKey}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Hospital-admin-registered doctors and drivers indexed by lowercase verified email."
+    },
+    "/dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/DispatchRecord" },
+      "description": "Real-time shared dispatch queue linking Citizens, Drivers, and Hospital Doctors."
+    },
+    "/users/{userId}/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/EmergencyIncident" },
+      "description": "Citizen SOS emergency dispatch log."
+    },
+    "/users/{userId}/triage_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TriageMessage" },
+      "description": "Citizen multi-turn Gemini AI triage chat history."
+    }
+  }
+}

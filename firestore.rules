@@ -1,0 +1,558 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-@.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function hasAuthEmail() {
+      return isSignedIn() &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function callerUserRef() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function callerStaffRef() {
+      return /databases/$(database)/documents/staff_directory/$(callerEmail());
+    }
+
+    function isStaffRole(roleVal) {
+      return roleVal is string && roleVal.upper() in ['DOCTOR', 'DRIVER'];
+    }
+
+    function isApprovedHospitalStaff() {
+      return (
+        isSignedIn() &&
+        exists(callerUserRef()) &&
+        isStaffRole(get(callerUserRef()).data.get('role', ''))
+      ) || (
+        hasAuthEmail() &&
+        exists(callerStaffRef()) &&
+        isStaffRole(get(callerStaffRef()).data.get('role', ''))
+      );
+    }
+
+    function isMatchingStaffEmail(emailKey) {
+      return hasAuthEmail() && callerEmail() == emailKey.lower();
+    }
+
+    function staffDocMatches(staffData, data) {
+      return isStaffRole(staffData.get('role', '')) && (
+        data.get('hospitalId', 'unassigned') in ['unassigned', ''] ||
+        staffData.get('hospitalId', '') == '' ||
+        staffData.get('hospitalId', '') == data.get('hospitalId', '') ||
+        (staffData.get('hospitalName', '') != '' && staffData.get('hospitalName', '') == data.get('hospitalName', ''))
+      );
+    }
+
+    function isHospitalStaffForDispatch(data) {
+      return (
+        hasAuthEmail() &&
+        ('hospitalStaffEmails' in data) &&
+        data.hospitalStaffEmails is list &&
+        callerEmail() in data.hospitalStaffEmails
+      ) || (
+        hasAuthEmail() &&
+        data.get('assignedDriverEmail', '').lower() == callerEmail()
+      ) || (
+        isSignedIn() &&
+        exists(callerUserRef()) &&
+        staffDocMatches(get(callerUserRef()).data, data)
+      ) || (
+        hasAuthEmail() &&
+        exists(callerStaffRef()) &&
+        staffDocMatches(get(callerStaffRef()).data, data)
+      );
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+    function isValidUserProfile(data, userId) {
+      return (
+               (('uid' in data) && data.uid is string && data.uid == userId && data.uid == request.auth.uid) ||
+               (('userId' in data) && data.userId is string && data.userId == userId && data.userId == request.auth.uid)
+             ) &&
+             (!('uid' in data) || (data.uid is string && data.uid == userId && data.uid == request.auth.uid)) &&
+             (!('userId' in data) || (data.userId is string && data.userId == userId && data.userId == request.auth.uid)) &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.role == 'CITIZEN' &&
+             (!('bloodType' in data) || data.bloodType in ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'UNKNOWN', '']) &&
+             (!('organDonor' in data) || data.organDonor is bool) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('allergies' in data) || (data.allergies is string && data.allergies.size() <= 300)) &&
+             (!('medications' in data) || (data.medications is string && data.medications.size() <= 300)) &&
+             (!('conditions' in data) || (data.conditions is string && data.conditions.size() <= 300)) &&
+             (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80)) &&
+             (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 30)) &&
+             (!('handoffBrief' in data) || (data.handoffBrief is string && data.handoffBrief.size() <= 1500)) &&
+             (!('insuranceSummary' in data) || (data.insuranceSummary is string && data.insuranceSummary.size() <= 300)) &&
+             (!('healthDocumentsCount' in data) || (data.healthDocumentsCount is int && data.healthDocumentsCount >= 0 && data.healthDocumentsCount <= 500)) &&
+             (!('latestHeartRateBpm' in data) || (data.latestHeartRateBpm is int && data.latestHeartRateBpm >= 0 && data.latestHeartRateBpm <= 260)) &&
+             (!('latestSpo2Percent' in data) || (data.latestSpo2Percent is int && data.latestSpo2Percent >= 0 && data.latestSpo2Percent <= 100)) &&
+             (!('latestBp' in data) || (data.latestBp is string && data.latestBp.size() <= 24)) &&
+             (!('latestRhythmStatus' in data) || (data.latestRhythmStatus is string && data.latestRhythmStatus.size() <= 60)) &&
+             (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time) || data.createdAt is string) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidHealthDocument(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 160 &&
+             data.category in ['INSURANCE', 'HEALTH_RECORD', 'LAB_REPORT', 'PRESCRIPTION', 'PHOTO'] &&
+             data.mimeType is string &&
+             data.mimeType.size() >= 1 &&
+             data.mimeType.size() <= 120 &&
+             (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 200000000)) &&
+             (!('localUri' in data) || (data.localUri is string && data.localUri.size() <= 1000)) &&
+             (!('thumbnailBase64' in data) || (data.thumbnailBase64 is string && data.thumbnailBase64.size() <= 400000)) &&
+             (!('extractedNote' in data) || (data.extractedNote is string && data.extractedNote.size() <= 500)) &&
+             data.sharedWithHospitals is bool &&
+             (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidDispatchRecord(data) {
+      return data.citizenUid is string &&
+             data.citizenUid.size() >= 1 &&
+             data.citizenName is string &&
+             data.citizenName.size() >= 1 &&
+             data.citizenName.size() <= 80 &&
+             data.hospitalId is string &&
+             data.hospitalId.size() >= 1 &&
+             data.hospitalId.size() <= 128 &&
+             data.hospitalName is string &&
+             data.hospitalName.size() >= 1 &&
+             data.hospitalName.size() <= 120 &&
+             (!('hospitalStaffEmails' in data) || (data.hospitalStaffEmails is list && data.hospitalStaffEmails.size() <= 100)) &&
+             (!('assignedDriverEmail' in data) || (data.assignedDriverEmail is string && data.assignedDriverEmail.size() <= 160)) &&
+             (!('assignedDriverName' in data) || (data.assignedDriverName is string && data.assignedDriverName.size() <= 80)) &&
+             data.assignedUnit is string &&
+             data.assignedUnit.size() >= 1 &&
+             data.assignedUnit.size() <= 40 &&
+             data.category in ['CARDIAC', 'TRAUMA', 'RESPIRATORY', 'NEURO', 'GENERAL'] &&
+             data.triageLevel in ['IMMEDIATE', 'URGENT', 'MINIMAL'] &&
+             data.status in [
+               'DISPATCHED', 'EN_ROUTE_TO_PATIENT', 'PATIENT_ONBOARDED',
+               'EN_ROUTE_TO_HOSPITAL', 'ARRIVED_AT_ER', 'RESOLVED', 'CANCELLED'
+             ] &&
+             data.etaMinutes is int &&
+             data.etaMinutes >= 0 &&
+             data.etaMinutes <= 180 &&
+             (!('heartRateBpm' in data) || (data.heartRateBpm is int && data.heartRateBpm >= 0 && data.heartRateBpm <= 260)) &&
+             (!('spo2Percent' in data) || (data.spo2Percent is int && data.spo2Percent >= 0 && data.spo2Percent <= 100)) &&
+             (!('bpText' in data) || (data.bpText is string && data.bpText.size() <= 24)) &&
+             (!('rhythmStatus' in data) || (data.rhythmStatus is string && data.rhythmStatus.size() <= 60)) &&
+             (data.latitude is float || data.latitude is int) &&
+             data.latitude >= -90 &&
+             data.latitude <= 90 &&
+             (data.longitude is float || data.longitude is int) &&
+             data.longitude >= -180 &&
+             data.longitude <= 180 &&
+             (!('driverLat' in data) || ((data.driverLat is float || data.driverLat is int) && data.driverLat >= -90 && data.driverLat <= 90)) &&
+             (!('driverLng' in data) || ((data.driverLng is float || data.driverLng is int) && data.driverLng >= -180 && data.driverLng <= 180)) &&
+             (!('driverHeading' in data) || ((data.driverHeading is float || data.driverHeading is int) && data.driverHeading >= 0 && data.driverHeading <= 360)) &&
+             (!('driverSpeedMps' in data) || ((data.driverSpeedMps is float || data.driverSpeedMps is int) && data.driverSpeedMps >= 0 && data.driverSpeedMps <= 150)) &&
+             (!('driverAccuracyMeters' in data) || ((data.driverAccuracyMeters is float || data.driverAccuracyMeters is int) && data.driverAccuracyMeters >= 0 && data.driverAccuracyMeters <= 5000)) &&
+             (!('driverLocationUpdatedAt' in data) || (data.driverLocationUpdatedAt is timestamp && data.driverLocationUpdatedAt <= request.time)) &&
+             (!('hospitalLat' in data) || ((data.hospitalLat is float || data.hospitalLat is int) && data.hospitalLat >= -90 && data.hospitalLat <= 90)) &&
+             (!('hospitalLng' in data) || ((data.hospitalLng is float || data.hospitalLng is int) && data.hospitalLng >= -180 && data.hospitalLng <= 180)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 1000)) &&
+             (!('doctorBrief' in data) || (data.doctorBrief is string && data.doctorBrief.size() <= 1500)) &&
+             (!('insuranceSummary' in data) || (data.insuranceSummary is string && data.insuranceSummary.size() <= 300)) &&
+             (!('healthDocumentsCount' in data) || (data.healthDocumentsCount is int && data.healthDocumentsCount >= 0 && data.healthDocumentsCount <= 500)) &&
+             (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 160)) &&
+             (!('pickupAddress' in data) || (data.pickupAddress is string && data.pickupAddress.size() <= 200)) &&
+             (!('traumaBay' in data) || (data.traumaBay is string && data.traumaBay.size() <= 40)) &&
+             (!('admittingDiagnosis' in data) || (data.admittingDiagnosis is string && data.admittingDiagnosis.size() <= 300)) &&
+             (!('treatmentNotes' in data) || (data.treatmentNotes is string && data.treatmentNotes.size() <= 1500)) &&
+             (!('treatmentNotesVerified' in data) || data.treatmentNotesVerified is bool) &&
+             (!('verifiedByDoctorName' in data) || (data.verifiedByDoctorName is string && data.verifiedByDoctorName.size() <= 80)) &&
+             (!('bloodType' in data) || (data.bloodType is string && data.bloodType.size() <= 16)) &&
+             (!('allergies' in data) || (data.allergies is string && data.allergies.size() <= 300)) &&
+             (!('conditions' in data) || (data.conditions is string && data.conditions.size() <= 300)) &&
+             (!('medications' in data) || (data.medications is string && data.medications.size() <= 300)) &&
+             (!('handoffBrief' in data) || (data.handoffBrief is string && data.handoffBrief.size() <= 1500)) &&
+             (!('emergencyContactName' in data) || (data.emergencyContactName is string && data.emergencyContactName.size() <= 80)) &&
+             (!('emergencyContactPhone' in data) || (data.emergencyContactPhone is string && data.emergencyContactPhone.size() <= 30)) &&
+             (!('organDonor' in data) || data.organDonor is bool) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidStaffDispatchUpdate(data) {
+      return data.status in [
+               'DISPATCHED', 'EN_ROUTE_TO_PATIENT', 'PATIENT_ONBOARDED',
+               'EN_ROUTE_TO_HOSPITAL', 'ARRIVED_AT_ER', 'RESOLVED', 'CANCELLED'
+             ] &&
+             (data.etaMinutes is int || data.etaMinutes is float) &&
+             data.etaMinutes >= 0 &&
+             data.etaMinutes <= 180 &&
+             data.hospitalId is string &&
+             data.hospitalId.size() >= 1 &&
+             data.hospitalId.size() <= 128 &&
+             data.hospitalName is string &&
+             data.hospitalName.size() >= 1 &&
+             data.hospitalName.size() <= 120 &&
+             (!('assignedDriverEmail' in data) || (data.assignedDriverEmail is string && data.assignedDriverEmail.size() <= 160)) &&
+             (!('assignedDriverName' in data) || (data.assignedDriverName is string && data.assignedDriverName.size() <= 80)) &&
+             (!('assignedUnit' in data) || (data.assignedUnit is string && data.assignedUnit.size() >= 1 && data.assignedUnit.size() <= 40)) &&
+             (!('driverLat' in data) || ((data.driverLat is float || data.driverLat is int) && data.driverLat >= -90 && data.driverLat <= 90)) &&
+             (!('driverLng' in data) || ((data.driverLng is float || data.driverLng is int) && data.driverLng >= -180 && data.driverLng <= 180)) &&
+             (!('driverHeading' in data) || ((data.driverHeading is float || data.driverHeading is int) && data.driverHeading >= 0 && data.driverHeading <= 360)) &&
+             (!('driverSpeedMps' in data) || ((data.driverSpeedMps is float || data.driverSpeedMps is int) && data.driverSpeedMps >= 0 && data.driverSpeedMps <= 150)) &&
+             (!('driverAccuracyMeters' in data) || ((data.driverAccuracyMeters is float || data.driverAccuracyMeters is int) && data.driverAccuracyMeters >= 0 && data.driverAccuracyMeters <= 5000)) &&
+             (!('driverLocationUpdatedAt' in data) || (data.driverLocationUpdatedAt is timestamp && data.driverLocationUpdatedAt <= request.time)) &&
+             (!('heartRateBpm' in data) || (data.heartRateBpm is int && data.heartRateBpm >= 0 && data.heartRateBpm <= 260)) &&
+             (!('spo2Percent' in data) || (data.spo2Percent is int && data.spo2Percent >= 0 && data.spo2Percent <= 100)) &&
+             (!('bpText' in data) || (data.bpText is string && data.bpText.size() <= 24)) &&
+             (!('rhythmStatus' in data) || (data.rhythmStatus is string && data.rhythmStatus.size() <= 60)) &&
+             (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 1000)) &&
+             (!('doctorBrief' in data) || (data.doctorBrief is string && data.doctorBrief.size() <= 1500)) &&
+             (!('traumaBay' in data) || (data.traumaBay is string && data.traumaBay.size() <= 40)) &&
+             (!('admittingDiagnosis' in data) || (data.admittingDiagnosis is string && data.admittingDiagnosis.size() <= 300)) &&
+             (!('treatmentNotes' in data) || (data.treatmentNotes is string && data.treatmentNotes.size() <= 1500)) &&
+             (!('treatmentNotesVerified' in data) || data.treatmentNotesVerified is bool) &&
+             (!('verifiedByDoctorName' in data) || (data.verifiedByDoctorName is string && data.verifiedByDoctorName.size() <= 80)) &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidEmergencyIncident(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.category in ['CARDIAC', 'TRAUMA', 'RESPIRATORY', 'NEURO', 'GENERAL'] &&
+             data.triageLevel in ['IMMEDIATE', 'URGENT', 'MINIMAL'] &&
+             data.status in ['DISPATCHED', 'EN_ROUTE', 'ON_SCENE', 'RESOLVED', 'CANCELLED'] &&
+             data.assignedUnit is string &&
+             data.assignedUnit.size() >= 1 &&
+             data.assignedUnit.size() <= 40 &&
+             data.etaMinutes is int &&
+             data.etaMinutes >= 0 &&
+             data.etaMinutes <= 180 &&
+             (data.latitude is float || data.latitude is int) &&
+             data.latitude >= -90 &&
+             data.latitude <= 90 &&
+             (data.longitude is float || data.longitude is int) &&
+             data.longitude >= -180 &&
+             data.longitude <= 180 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             (!('aiSummary' in data) || (data.aiSummary is string && data.aiSummary.size() <= 1000)) &&
+             (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 160)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidTriageMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.sender in ['USER', 'MODEL'] &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 4000 &&
+             (!('triageTag' in data) || data.triageTag in ['IMMEDIATE', 'URGENT', 'MINIMAL', 'INFO']) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Hospital Admin Registry (provisioned out-of-band / via Hospital Web Portal)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid);
+      allow list, write: if false;
+    }
+
+    // Registered Hospitals Directory (RAG & Dispatch Destination Lookup)
+    match /hospitals/{hospitalId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Hospital-Admin-Registered Doctors & Ambulance Drivers (no in-app self-registration)
+    match /staff_directory/{emailKey} {
+      allow get: if isMatchingStaffEmail(emailKey);
+      allow list: if false;
+      allow create, delete: if isAdmin();
+
+      allow update: if isAdmin() || (
+        isMatchingStaffEmail(emailKey) &&
+        incoming().email == existing().email &&
+        incoming().role == existing().role &&
+        incoming().hospitalId == existing().hospitalId &&
+        incoming().hospitalName == existing().hospitalName &&
+        incoming().dutyStatus in ['ON_DUTY', 'PAUSED', 'OFF_DUTY'] &&
+        incoming().updatedAt is timestamp &&
+        incoming().updatedAt <= request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dutyStatus', 'latitude', 'longitude', 'updatedAt'
+        ])
+      );
+    }
+
+    // Shared Multi-Role Dispatch, Ambulance Onboarding & Live Vitals Queue
+    match /dispatches/{dispatchId} {
+      allow get: if isSignedIn() && (
+        existing().citizenUid == request.auth.uid ||
+        isHospitalStaffForDispatch(existing())
+      );
+
+      allow list: if isSignedIn() && (
+        resource.data.citizenUid == request.auth.uid ||
+        (hasAuthEmail() && callerEmail() in resource.data.hospitalStaffEmails) ||
+        isHospitalStaffForDispatch(resource.data)
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(dispatchId) &&
+                       incoming().citizenUid == request.auth.uid &&
+                       incoming().status == 'DISPATCHED' &&
+                       incoming().keys().hasAll([
+                         'citizenUid', 'citizenName', 'hospitalId', 'hospitalName',
+                         'assignedUnit', 'category', 'triageLevel', 'status',
+                         'etaMinutes', 'latitude', 'longitude', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDispatchRecord(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(dispatchId) &&
+                       !(existing().status in ['RESOLVED', 'CANCELLED']) &&
+                       incoming().citizenUid == existing().citizenUid &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       (
+                         // Action A: Citizen updates own vitals, Medical ID, portfolio summary, notes, coordinates, or cancels
+                         (
+                           existing().citizenUid == request.auth.uid &&
+                           incoming().hospitalId == existing().hospitalId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'citizenName', 'bloodType', 'allergies', 'conditions', 'medications',
+                             'emergencyContactName', 'emergencyContactPhone', 'organDonor',
+                             'handoffBrief', 'doctorBrief', 'insuranceSummary', 'healthDocumentsCount',
+                             'heartRateBpm', 'spo2Percent', 'bpText', 'rhythmStatus',
+                             'notes', 'aiSummary', 'triageLevel', 'category', 'assignedUnit',
+                             'latitude', 'longitude', 'locationLabel', 'pickupAddress',
+                             'status', 'etaMinutes', 'updatedAt'
+                           ]) &&
+                           (
+                             incoming().status == existing().status ||
+                             incoming().status == 'CANCELLED'
+                           ) &&
+                           isValidDispatchRecord(incoming())
+                         ) ||
+                         // Action B: Hospital Staff (Doctor or Driver) updates trip progress, ETA, GPS, trauma bay, diagnoses, treatment notes, or vitals
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'hospitalId', 'hospitalName',
+                             'status', 'etaMinutes', 'assignedDriverEmail', 'assignedDriverName', 'assignedUnit',
+                             'driverLat', 'driverLng', 'driverHeading', 'driverSpeedMps', 'driverAccuracyMeters', 'driverLocationUpdatedAt',
+                             'heartRateBpm', 'spo2Percent', 'bpText',
+                             'rhythmStatus', 'aiSummary', 'doctorBrief',
+                             'traumaBay', 'admittingDiagnosis', 'treatmentNotes',
+                             'treatmentNotesVerified', 'verifiedByDoctorName', 'updatedAt'
+                           ]) &&
+                           isHospitalStaffForDispatch(existing()) &&
+                           isValidStaffDispatchUpdate(incoming()) &&
+                           (
+                             existing().get('hospitalId', 'unassigned') in ['unassigned', ''] ||
+                             (incoming().hospitalId == existing().hospitalId && incoming().hospitalName == existing().hospitalName)
+                           )
+                         )
+                       );
+
+      allow delete: if isSignedIn() && existing().citizenUid == request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['displayName', 'role', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'userId', 'email', 'displayName', 'role', 'bloodType',
+                         'allergies', 'medications', 'conditions',
+                         'emergencyContactName', 'emergencyContactPhone',
+                         'organDonor', 'handoffBrief', 'insuranceSummary', 'healthDocumentsCount',
+                         'latestHeartRateBpm', 'latestSpo2Percent', 'latestBp', 'latestRhythmStatus',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       (
+                         (!('role' in existing()) && incoming().role == 'CITIZEN') ||
+                         incoming().role == existing().role
+                       ) &&
+                       (
+                         (
+                           isValidUserProfile(incoming(), userId) &&
+                           (!('userId' in existing()) || incoming().userId == existing().userId) &&
+                           (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'uid', 'userId', 'email', 'displayName', 'role', 'bloodType',
+                             'allergies', 'medications', 'conditions',
+                             'emergencyContactName', 'emergencyContactPhone',
+                             'organDonor', 'handoffBrief', 'insuranceSummary', 'healthDocumentsCount',
+                             'latestHeartRateBpm', 'latestSpo2Percent',
+                             'latestBp', 'latestRhythmStatus', 'createdAt', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           isStaffRole(existing().get('role', '')) &&
+                           incoming().updatedAt is timestamp &&
+                           incoming().updatedAt <= request.time &&
+                           incoming().dutyStatus in ['ON_DUTY', 'PAUSED', 'OFF_DUTY'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'dutyStatus', 'latitude', 'longitude', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Citizen Health Portfolio Documents & Photos (unlimited attachments; shareable with Hospital Doctors)
+      match /health_documents/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (
+          isOwner(userId) ||
+          (isApprovedHospitalStaff() && existing().get('sharedWithHospitals', true) == true)
+        );
+
+        allow list: if isValidId(userId) && (
+          isOwner(userId) ||
+          (isApprovedHospitalStaff() && resource.data.sharedWithHospitals == true)
+        );
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'category', 'mimeType', 'sharedWithHospitals', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidHealthDocument(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(docId) &&
+                         incoming().userId == existing().userId &&
+                         (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                         isValidHealthDocument(incoming(), userId);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(docId);
+      }
+
+      // Citizen SOS Emergency Dispatch Queue (legacy per-user log)
+      match /incidents/{incidentId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(incidentId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(incidentId) &&
+                         incoming().status == 'DISPATCHED' &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'triageLevel', 'status',
+                           'assignedUnit', 'etaMinutes', 'latitude', 'longitude',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'triageLevel', 'status',
+                           'notes', 'aiSummary', 'assignedUnit', 'etaMinutes',
+                           'latitude', 'longitude', 'locationLabel',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEmergencyIncident(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(incidentId) &&
+                         isValidEmergencyIncident(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         !(existing().status in ['RESOLVED', 'CANCELLED']) &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'status', 'etaMinutes', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'notes', 'aiSummary', 'triageLevel', 'latitude', 'longitude', 'locationLabel', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(incidentId);
+      }
+
+      // Multi-turn Gemini Triage Chat History
+      match /triage_messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'sender', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sender', 'text', 'triageTag', 'createdAt']) &&
+                         isValidTriageMessage(incoming(), userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

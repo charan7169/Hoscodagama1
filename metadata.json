@@ -1,0 +1,6 @@
+{
+  "name": "Hoscodagama",
+  "description": "Hoscodagama emergency medical dispatch, MapTiler live tracking, medical ID, and Gemini AI triage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

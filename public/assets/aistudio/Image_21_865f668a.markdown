@@ -1,0 +1,215 @@
+---
+name: Emergency Medical Grid
+colors:
+  surface: '#041329'
+  surface-dim: '#041329'
+  surface-bright: '#2c3951'
+  surface-container-lowest: '#010e24'
+  surface-container-low: '#0d1c32'
+  surface-container: '#112036'
+  surface-container-high: '#1c2a41'
+  surface-container-highest: '#27354c'
+  on-surface: '#d6e3ff'
+  on-surface-variant: '#e6bdb8'
+  inverse-surface: '#d6e3ff'
+  inverse-on-surface: '#233148'
+  outline: '#ac8884'
+  outline-variant: '#5c403c'
+  surface-tint: '#ffb4ab'
+  primary: '#ffb4ab'
+  on-primary: '#690005'
+  primary-container: '#dc2626'
+  on-primary-container: '#fff6f5'
+  inverse-primary: '#bf0715'
+  secondary: '#6bd8cb'
+  on-secondary: '#003732'
+  secondary-container: '#29a195'
+  on-secondary-container: '#00302b'
+  tertiary: '#ffb95f'
+  on-tertiary: '#472a00'
+  tertiary-container: '#a06500'
+  on-tertiary-container: '#fff7f1'
+  error: '#ffb4ab'
+  on-error: '#690005'
+  error-container: '#93000a'
+  on-error-container: '#ffdad6'
+  primary-fixed: '#ffdad6'
+  primary-fixed-dim: '#ffb4ab'
+  on-primary-fixed: '#410002'
+  on-primary-fixed-variant: '#93000b'
+  secondary-fixed: '#89f5e7'
+  secondary-fixed-dim: '#6bd8cb'
+  on-secondary-fixed: '#00201d'
+  on-secondary-fixed-variant: '#005049'
+  tertiary-fixed: '#ffddb8'
+  tertiary-fixed-dim: '#ffb95f'
+  on-tertiary-fixed: '#2a1700'
+  on-tertiary-fixed-variant: '#653e00'
+  background: '#041329'
+  on-background: '#d6e3ff'
+  surface-variant: '#27354c'
+typography:
+  display:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 48px
+    fontWeight: '800'
+    lineHeight: 56px
+    letterSpacing: -0.02em
+  display-mobile:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 32px
+    fontWeight: '800'
+    lineHeight: 40px
+    letterSpacing: -0.01em
+  headline-lg:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 36px
+    fontWeight: '700'
+    lineHeight: 44px
+    letterSpacing: -0.02em
+  headline-lg-mobile:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 26px
+    fontWeight: '700'
+    lineHeight: 32px
+    letterSpacing: -0.01em
+  headline-md:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 24px
+    fontWeight: '600'
+    lineHeight: 32px
+    letterSpacing: -0.01em
+  headline-sm:
+    fontFamily: Plus Jakarta Sans
+    fontSize: 20px
+    fontWeight: '600'
+    lineHeight: 28px
+  telemetry-lg:
+    fontFamily: Inter
+    fontSize: 32px
+    fontWeight: '700'
+    lineHeight: 36px
+    letterSpacing: 0.02em
+  telemetry-md:
+    fontFamily: Inter
+    fontSize: 20px
+    fontWeight: '600'
+    lineHeight: 24px
+    letterSpacing: 0.01em
+  body-lg:
+    fontFamily: Inter
+    fontSize: 16px
+    fontWeight: '400'
+    lineHeight: 24px
+  body-md:
+    fontFamily: Inter
+    fontSize: 14px
+    fontWeight: '400'
+    lineHeight: 20px
+  label-md:
+    fontFamily: Inter
+    fontSize: 12px
+    fontWeight: '600'
+    lineHeight: 16px
+    letterSpacing: 0.04em
+  label-sm:
+    fontFamily: Inter
+    fontSize: 10px
+    fontWeight: '700'
+    lineHeight: 12px
+    letterSpacing: 0.06em
+rounded:
+  sm: 0.125rem
+  DEFAULT: 0.25rem
+  md: 0.375rem
+  lg: 0.5rem
+  xl: 0.75rem
+  full: 9999px
+spacing:
+  gutter: 1rem
+  gutter-desktop: 1.5rem
+  margin: 1rem
+  margin-desktop: 2rem
+  space-xs: 0.25rem
+  space-sm: 0.5rem
+  space-md: 1rem
+  space-lg: 1.5rem
+  space-xl: 2.5rem
+---
+
+## Brand & Style
+
+This design system delivers mission-critical clarity, operational composure, and zero-latency visual triage for high-stress emergency environments. Built for dispatchers, paramedics, triage clinicians, and citizens, the system blends Swiss-inspired precision minimalism with high-visibility tactical HUD metaphors. 
+
+The aesthetic communicates unyielding stability, clinical authority, and rapid situational awareness. The interface avoids frivolous decoration, focusing purely on high-contrast scannability, deterministic hierarchy, and immediate actionable state communication under extreme cognitive load.
+
+## Colors
+
+The palette operates in a default tactical dark mode to reduce ocular fatigue in dimly lit dispatch rooms and emergency vehicles, paired with surgical light surfaces for clinical telemetry. 
+
+- **Primary (`#DC2626`)**: Reserved strictly for high-urgency alerts, cardiac/code red triage, critical overrides, and irreversible emergency triggers.
+- **Secondary (`#0D9488`)**: Clinical stability, verified vitals, successful patient handoffs, and secure telemetry pathways.
+- **Tertiary (`#F59E0B`)**: Pending status, cautionary telemetry variance, mid-tier triage (Priority 2 / Urgent), and en-route tracking.
+- **Neutral (`#0A192F`)**: Deep clinical navy foundation framing information tiers with superior contrast compared to pure black.
+
+Supporting accents include Clinical Cyan (`#0284C7`) for system-level actions and diagnostics. Role-specific indicators maintain distinct semantic identities across both light and dark operational views:
+- **Citizen**: Amethyst Blue (`#6366F1`)
+- **Doctor**: Clinical Teal (`#0D9488`)
+- **Paramedic**: High-Vis Amber (`#F59E0B`)
+- **Admin**: Deep Slate Indigo (`#475569`)
+
+## Typography
+
+Typography prioritizes legibility at distance and under mechanical vibration (e.g., in-transit ambulances). 
+
+- **Plus Jakarta Sans** provides structural geometry and instant recognition for large titles, emergency alert banners, and section anchors.
+- **Inter** handles high-density body content, protocol lists, and status parameters.
+- **Tabular Figures (`tnum`)** must be forced via CSS font-feature-settings on all numerical values, ensuring zero jitter on real-time vitals, countdown clocks, GPS coordinates, and cardiac telemetry readings.
+
+## Layout & Spacing
+
+The interface employs a dense, disciplined fluid grid engineered for responsive dashboards, ruggedized tablets, and field mobile devices.
+
+- **Breakpoints**: 
+  - Mobile (`< 768px`): 4 columns, continuous single-column stack for primary patient timeline, fixed bottom emergency action bar.
+  - Tablet (`768px - 1199px`): 8 columns, two-column split layout for triage queue and telemetry monitoring.
+  - Desktop / Command Console (`>= 1200px`): 12 columns, multi-pane HUD supporting real-time unit maps, incident queues, and detail sidecars.
+- **Target Sizes**: All critical interactive targets adhere to a strict minimum bounding box of 48×48px (64px for primary code triggers) to accommodate gloved hands and transit motion.
+
+## Elevation & Depth
+
+Visual hierarchy relies on crisp surface layering and razor-thin containment borders rather than heavy atmospheric shadows:
+
+- **Surface Layering**: The primary foundation rests on `#0A192F`. Secondary containers stack atop at `#0F223D`, while interactive or floating modules sit at `#162E50`.
+- **Low-Contrast Structural Borders**: Panels use 1px solid boundaries (`#1E3A5F` on dark, `#E2E8F0` on light) to maintain strict data segregation without cognitive clutter.
+- **Status Luminescence**: Critical items use localized, sharp ambient glows (e.g., `0 0 12px rgba(220, 38, 38, 0.4)`) to flag state changes, active telemetry alarms, and priority-one incidents across peripheral vision.
+
+## Shapes
+
+The design system employs a soft, clinical radius (`roundedness: 1` — base `0.25rem` / `4px`). 
+
+This sharp, controlled geometry preserves space in dense operational grids and emphasizes instrument-grade utility over leisure softness. Larger floating modals, status badges, and containment cards scale modestly up to `rounded-lg` (`0.5rem` / `8px`). Full pills are reserved exclusively for circular state indicators and emergency trigger keys.
+
+## Components
+
+### Buttons & Critical Triggers
+- **Emergency Action Trigger**: Minimum 48px height (64px on mobile field view). High-visibility crimson (`#DC2626`) fill, pure white bold text, with a mandatory 2-second press-and-hold confirmation mechanic to prevent accidental activation.
+- **Secondary / Operational**: Outlined border with neutral fills, converting to solid cyan (`#0284C7`) on hover/focus.
+- **Micro-Actions**: 48px target perimeter with tight 32px visible touch anchors.
+
+### Telemetry & Triage Cards
+- Structured data enclosures featuring an explicit status spine (3px solid left accent: Red for Immediate, Amber for Delayed, Green/Teal for Minimal, Black for Expectant).
+- Monospaced, tabular numbers for HR, SpO2, BP, and transit ETAs.
+
+### Role & Status Badges
+- 20px-24px height tags with uppercase micro-typography (`label-sm`).
+- Border + tinted fill background at 15% opacity to guarantee contrast while avoiding background dominance.
+- Explicit visual badges denoting access clearance: `CITIZEN`, `DOCTOR`, `PARAMEDIC`, `DISPATCH`.
+
+### Input Fields & Controls
+- Form elements feature 1px structural outlines, contrasting filled input wells (`#061120`), and high-legibility entered text.
+- Validation states appear inline with instant contrast shifts and distinct error icons; color is never the sole communicator of state.
+
+### Lists & Incident Queues
+- Compact row items separated by 1px muted rules.
+- Real-time elapsed timers on the trailing edge formatted with monospace fonts to prevent horizontal visual jitter.

@@ -1,0 +1,1784 @@
+# HOSCODAGAMA — FULL APPLICATION DEVELOPMENT PROMPT
+
+You are developing the existing Hoscodagama healthcare emergency-response system.
+
+IMPORTANT:
+
+- The existing UI/UX designs were already created in Google Stitch.
+- DO NOT redesign, regenerate, replace, simplify, or modify the existing UI/UX unless explicitly requested.
+- Treat the existing Stitch screens, components, layouts, navigation, colors, typography, and interaction patterns as the UI source of truth.
+- Your responsibility is to implement the complete application functionality behind those screens.
+- Build the actual production-style application logic, backend integration, authentication, authorization, database operations, API communication, real-time event handling, notifications, validation, error handling, and state management.
+- Do not create a third application.
+- There are exactly TWO client applications:
+  1. Native Android application for citizens, doctors, drivers and other mobile users.
+  2. Hospital web application for hospital administrators, dispatchers, doctors, nurses, billing, records and other hospital staff.
+- Both applications communicate with the shared Hoscodagama backend.
+- The backend is the central authority for business logic and security.
+
+---
+
+# 1. SYSTEM ARCHITECTURE
+
+Use this architecture:
+
+Citizen / Mobile User
+        |
+        | HTTPS REST/WebSocket
+        v
+Android Application
+        |
+        |
+        +----------------------+
+                               |
+                               v
+                         HOSCODAGAMA
+                        BACKEND API
+                     Spring Boot Backend
+                               |
+              +----------------+----------------+
+              |                                 |
+              v                                 v
+        PostgreSQL/Supabase                Notification
+            Database                         Services
+              |
+              |
+              +---- Users
+              +---- Patients
+              +---- Hospitals
+              +---- Ambulances
+              +---- Drivers
+              +---- Emergencies
+              +---- Assignments
+              +---- Admissions
+              +---- Treatments
+              +---- Diagnostics
+              +---- Discharges
+              +---- Bills
+              +---- Payments
+              +---- Insurance
+              +---- Audit Events
+              +---- Notifications
+
+Hospital Web Application
+        |
+        | HTTPS REST/WebSocket
+        v
+   Same Backend API
+
+AI services may be integrated through the backend where required.
+
+The frontend must NEVER directly bypass backend authorization or manipulate protected database tables.
+
+---
+
+# 2. CORE PRINCIPLE
+
+The backend is the source of truth.
+
+The frontend should never decide:
+
+- whether an emergency is valid
+- whether a user has permission
+- whether a doctor can access a patient
+- whether a driver can accept an ambulance assignment
+- whether an ambulance is available
+- whether a hospital can see an emergency
+- whether a bill is paid
+- whether a payment is valid
+- whether an emergency can transition to another state
+
+The backend must validate all of these.
+
+Frontend responsibilities:
+
+- display data
+- collect user input
+- send authenticated API requests
+- display real-time updates
+- show loading/error/success states
+- maintain local UI state
+- handle offline/network recovery where appropriate
+
+Backend responsibilities:
+
+- authentication
+- authorization
+- business rules
+- workflow state machines
+- database transactions
+- audit logs
+- notification generation
+- hospital routing
+- emergency assignment
+- billing calculations
+- payment validation
+- PHI access control
+- AI authorization
+- security
+
+---
+
+# 3. USER ROLES
+
+Support role-based access control.
+
+At minimum support:
+
+## CITIZEN
+
+Can:
+
+- create emergency/SOS request
+- provide emergency location
+- provide patient information
+- view their own emergency
+- view emergency status
+- receive ambulance/driver updates
+- receive hospital updates where authorized
+- manage authorized family/patient relationships
+
+Cannot:
+
+- access another patient's medical records
+- dispatch an ambulance manually
+- modify hospital records
+- modify billing
+- modify clinical records
+
+---
+
+## FAMILY MEMBER
+
+Can:
+
+- create an emergency on behalf of an authorized patient
+- view authorized patient emergency information
+- receive emergency updates
+- view authorized hospital information
+- manage only permissions explicitly granted to them
+
+Must not automatically receive access to every patient.
+
+---
+
+## DRIVER
+
+Can:
+
+- receive eligible ambulance assignments
+- accept/reject assignments according to workflow
+- view emergency pickup information required for transport
+- update current location
+- update trip status
+- mark arrival
+- mark patient pickup
+- mark hospital arrival
+- complete transport
+- receive navigation/location-related information
+
+Cannot:
+
+- access unrelated patients
+- access full medical records
+- alter clinical records
+- alter bills
+
+---
+
+## DOCTOR
+
+Can:
+
+- view emergencies routed to their hospital
+- view assigned patients according to authorization
+- admit patient
+- create treatment records
+- create diagnostic records
+- view relevant clinical information
+- authorize discharge
+- receive emergency alerts
+- communicate required clinical status
+
+Cannot:
+
+- modify billing unless separately authorized
+- access unrelated hospital patients
+- access patients from another hospital without explicit authorization
+
+---
+
+## NURSE
+
+Can:
+
+- access patients assigned/authorized to them
+- record permitted clinical information
+- view treatment/diagnostic information required for care
+- receive patient/emergency updates
+
+---
+
+## DISPATCHER
+
+Can:
+
+- monitor active emergencies for their hospital/network
+- view available ambulances
+- assign ambulance and driver
+- monitor ambulance status
+- monitor emergency status
+- receive driver location/status updates
+- manage emergency dispatch workflow
+
+Cannot modify clinical records unless separately authorized.
+
+---
+
+## HOSPITAL ADMIN
+
+Can:
+
+- manage hospital resources
+- manage staff
+- manage ambulances
+- manage drivers
+- monitor emergencies
+- access administrative information
+- manage billing configuration
+- manage hospital-level operations
+
+---
+
+## BILLING STAFF
+
+Can:
+
+- create bills
+- add bill items
+- calculate/view totals
+- record payments
+- view payment status
+- process insurance-related billing workflow
+
+Cannot modify clinical information unless separately authorized.
+
+---
+
+## RECORDS STAFF
+
+Can:
+
+- manage authorized medical records
+- manage document/record workflows
+- access PHI according to hospital policy
+
+---
+
+# 4. AUTHENTICATION
+
+Implement secure authentication.
+
+Every protected request must identify the authenticated user.
+
+Do not trust:
+
+- user ID sent by frontend
+- role sent by frontend
+- hospital ID sent by frontend
+- patient ID sent by frontend
+
+Derive identity from the authenticated backend session/token.
+
+Passwords must never be stored in plaintext.
+
+Use secure password hashing such as BCrypt/Argon2 where appropriate.
+
+Support:
+
+- login
+- logout/session expiration
+- role-based authorization
+- account activation/deactivation
+- unauthorized response handling
+- forbidden response handling
+
+---
+
+# 5. EMERGENCY / SOS WORKFLOW
+
+This is the most important workflow.
+
+Example:
+
+A citizen opens the Android application.
+
+They press:
+
+SOS / EMERGENCY
+
+The Android app sends:
+
+POST /api/emergencies
+
+The backend validates:
+
+- authenticated user
+- patient authorization
+- location
+- emergency information
+- duplicate active emergency rules
+- required fields
+
+Then create:
+
+Emergency
+Patient association
+Initial emergency status
+Audit/event record
+
+Example initial state:
+
+CREATED
+
+Then backend determines the appropriate hospital/dispatch region.
+
+Do NOT allow the frontend to choose an arbitrary hospital and bypass routing rules.
+
+---
+
+# 6. EMERGENCY ROUTING
+
+After emergency creation:
+
+Backend determines:
+
+- patient's location
+- emergency region
+- available hospitals
+- hospital eligibility
+- hospital operational status
+- available ambulance resources
+
+Then route the emergency to the appropriate hospital/dispatch center.
+
+Create an event:
+
+EMERGENCY_CREATED
+
+Then:
+
+EMERGENCY_ROUTED
+
+Then notify appropriate dispatchers.
+
+---
+
+# 7. DRIVER ALERT FLOW
+
+When a suitable ambulance/driver is identified:
+
+Backend creates an ambulance assignment.
+
+Example:
+
+Emergency
+    |
+    v
+Hospital Dispatch
+    |
+    v
+Available Ambulance
+    |
+    v
+Available Driver
+    |
+    v
+Assignment
+
+The driver's Android application receives a real-time notification.
+
+Example:
+
+"Emergency assignment available."
+
+Driver sees the assignment.
+
+Driver can:
+
+ACCEPT
+
+or
+
+REJECT
+
+Backend validates that the assignment is still available.
+
+If accepted:
+
+Assignment status:
+
+ASSIGNED -> ACCEPTED
+
+Create event:
+
+AMBULANCE_ASSIGNMENT_ACCEPTED
+
+Notify dispatcher.
+
+---
+
+# 8. DRIVER LOCATION
+
+Once the driver accepts the emergency:
+
+Android app periodically sends location.
+
+Example:
+
+POST /api/ambulances/{ambulanceId}/location
+
+Backend validates:
+
+- authenticated driver
+- driver is assigned to ambulance
+- ambulance is active
+- assignment is active
+
+Store appropriate location information.
+
+Broadcast appropriate updates to authorized hospital/dispatcher users.
+
+Do not expose driver location publicly.
+
+---
+
+# 9. DRIVER TRIP WORKFLOW
+
+Use a controlled state machine.
+
+Example:
+
+ASSIGNED
+    ↓
+ACCEPTED
+    ↓
+EN_ROUTE_TO_PATIENT
+    ↓
+ARRIVED_AT_PATIENT
+    ↓
+PATIENT_PICKED_UP
+    ↓
+EN_ROUTE_TO_HOSPITAL
+    ↓
+ARRIVED_AT_HOSPITAL
+    ↓
+COMPLETED
+
+Every transition must be validated by the backend.
+
+Do not allow arbitrary status changes from the frontend.
+
+For example:
+
+A citizen must not be able to send:
+
+status = COMPLETED
+
+and force the emergency to complete.
+
+---
+
+# 10. HOSPITAL ADMIN DASHBOARD
+
+The hospital web application connects to the backend.
+
+The hospital administrator/dispatcher logs in.
+
+Backend identifies:
+
+user
+role
+hospital
+
+The dashboard should receive only emergencies belonging to that hospital or authorized network.
+
+Example:
+
+Hospital A:
+
+Emergency #101
+Emergency #102
+Emergency #103
+
+Hospital B:
+
+Emergency #201
+Emergency #202
+
+Hospital A must NOT automatically see Hospital B's emergency data.
+
+---
+
+# 11. REAL-TIME EMERGENCY DASHBOARD
+
+Hospital web should receive real-time events.
+
+Examples:
+
+NEW_EMERGENCY
+
+AMBULANCE_ASSIGNED
+
+DRIVER_ACCEPTED
+
+DRIVER_LOCATION_UPDATED
+
+DRIVER_ARRIVED
+
+PATIENT_PICKED_UP
+
+PATIENT_ARRIVED_HOSPITAL
+
+PATIENT_ADMITTED
+
+TREATMENT_UPDATED
+
+DIAGNOSTIC_UPDATED
+
+DISCHARGE_AUTHORIZED
+
+BILL_CREATED
+
+PAYMENT_RECEIVED
+
+EMERGENCY_COMPLETED
+
+Use WebSocket/SSE or another secure real-time mechanism.
+
+Do not rely entirely on frontend polling.
+
+---
+
+# 12. DISPATCHER WORKFLOW
+
+Dispatcher sees:
+
+ACTIVE EMERGENCIES
+
+AVAILABLE AMBULANCES
+
+AVAILABLE DRIVERS
+
+ACTIVE ASSIGNMENTS
+
+EMERGENCY PRIORITY
+
+LOCATION
+
+STATUS
+
+Dispatcher selects an emergency.
+
+Backend provides eligible ambulance/driver options.
+
+Dispatcher selects resources.
+
+Backend validates:
+
+- ambulance availability
+- driver availability
+- driver qualification
+- hospital ownership/authorization
+- no conflicting assignment
+
+Then creates assignment transactionally.
+
+Prevent double assignment.
+
+Two dispatchers attempting to assign the same ambulance simultaneously must not create two active assignments.
+
+---
+
+# 13. DOCTOR ALERT WORKFLOW
+
+When ambulance is approaching/arrived or patient is admitted:
+
+Backend determines which hospital doctors should receive the notification.
+
+Doctor dashboard/mobile app receives notification.
+
+Example:
+
+"New emergency patient arriving."
+
+Doctor can open the emergency.
+
+Backend checks:
+
+- doctor role
+- doctor active status
+- hospital membership
+- patient authorization
+- emergency relationship
+
+Only then return clinical data.
+
+---
+
+# 14. PATIENT ARRIVAL
+
+Driver marks:
+
+ARRIVED_AT_HOSPITAL
+
+Backend:
+
+- validates driver
+- updates assignment
+- updates emergency state
+- records event
+- releases/updates appropriate ambulance state
+- notifies hospital
+
+Hospital dashboard receives:
+
+PATIENT ARRIVED
+
+Doctor/nurse workflow can begin.
+
+---
+
+# 15. ADMISSION
+
+Doctor/nurse can admit the patient.
+
+Backend validates:
+
+- clinician role
+- hospital membership
+- active emergency
+- patient relationship
+
+Create:
+
+Admission
+
+Audit event:
+
+PATIENT_ADMITTED
+
+Update emergency workflow state.
+
+Notify authorized users.
+
+---
+
+# 16. CLINICAL WORKFLOW
+
+After admission:
+
+Doctor/Nurse can create:
+
+Treatment
+
+Diagnostic
+
+Clinical notes where supported
+
+Vitals where supported
+
+Other authorized clinical records
+
+Every record must have:
+
+- patient
+- hospital
+- actor
+- timestamp
+- appropriate authorization
+
+Do not allow frontend-supplied actor identity.
+
+Actor must come from authenticated user.
+
+---
+
+# 17. AI INTEGRATION
+
+AI must NOT directly control critical medical or emergency actions.
+
+AI can assist with:
+
+- summarization
+- information retrieval
+- record navigation
+- clinical-document summarization
+- administrative assistance
+- natural-language search
+- emergency information organization
+
+AI must NOT autonomously:
+
+- diagnose
+- prescribe
+- discharge a patient
+- dispatch an ambulance
+- change medical records
+- approve payments
+- make irreversible decisions
+
+For sensitive/PHI operations:
+
+Android/Web
+    |
+    v
+Backend
+    |
+    v
+Authorization
+    |
+    v
+AI Service
+    |
+    v
+Backend validation
+    |
+    v
+Response
+
+Do not expose permanent AI provider secrets in the frontend.
+
+---
+
+# 18. VOICE INTERACTION
+
+The mobile application may support voice-first interaction.
+
+Example:
+
+Citizen says:
+
+"I need an ambulance."
+
+The application converts speech to text.
+
+Then:
+
+intent detection
+    ↓
+backend request
+    ↓
+authorization
+    ↓
+confirmation
+    ↓
+SOS creation
+
+For dangerous actions, require confirmation.
+
+Example:
+
+"An emergency request will be sent to the nearest eligible hospital. Confirm?"
+
+User:
+
+YES
+
+Only then create the emergency.
+
+---
+
+# 19. NOTIFICATION SYSTEM
+
+Implement a notification/event architecture.
+
+Events may generate:
+
+- Android push notification
+- hospital web notification
+- in-app notification
+- WebSocket event
+- audit event
+
+Example:
+
+Emergency created:
+
+Citizen
+    <- emergency created confirmation
+
+Dispatcher
+    <- NEW EMERGENCY
+
+Eligible driver
+    <- AMBULANCE ASSIGNMENT
+
+Doctor/hospital
+    <- PATIENT ARRIVING
+
+Billing
+    <- PATIENT DISCHARGED / BILL REQUIRED
+
+Do not send PHI unnecessarily in push notification payloads.
+
+Push notification should contain minimal information.
+
+Example:
+
+"New emergency assigned."
+
+Instead of:
+
+"Patient John Doe, age 67, cardiac condition..."
+
+---
+
+# 20. BILLING WORKFLOW
+
+After treatment/admission/discharge as appropriate:
+
+Billing staff opens billing workflow.
+
+Backend calculates bill totals.
+
+Do not trust frontend-calculated totals.
+
+Example:
+
+Bill
+    |
+    +-- consultation
+    +-- treatment
+    +-- diagnostics
+    +-- medicines
+    +-- ambulance
+    +-- other services
+
+Backend calculates:
+
+subtotal
+tax/charges where applicable
+discount where authorized
+insurance contribution where applicable
+patient payable amount
+
+Then:
+
+UNPAID
+    ↓
+PARTIALLY_PAID
+    ↓
+PAID
+
+Reject overpayment unless explicitly supported by the business rules.
+
+---
+
+# 21. PAYMENT
+
+Payment request goes through backend.
+
+Never trust:
+
+payment status = SUCCESS
+
+sent by the frontend.
+
+Backend must validate payment using the configured payment mechanism.
+
+For development/demo mode, clearly separate simulated payment from real payment.
+
+Example:
+
+SIMULATED_PAYMENT_SUCCESS
+
+must never be treated as a real financial transaction in production.
+
+---
+
+# 22. INSURANCE
+
+Support insurance as a separate workflow.
+
+Example:
+
+Patient
+    ↓
+Insurance information
+    ↓
+Eligibility/verification
+    ↓
+Bill
+    ↓
+Insurance-covered amount
+    ↓
+Patient payable amount
+    ↓
+Payment
+
+Billing/insurance users should only access authorized information.
+
+---
+
+# 23. DISCHARGE
+
+Doctor authorizes discharge.
+
+Backend verifies:
+
+- doctor authorization
+- hospital membership
+- patient admission
+- active clinical workflow
+- required conditions
+
+Then:
+
+DISCHARGE_AUTHORIZED
+
+Create discharge record.
+
+Notify:
+
+patient
+family where authorized
+billing
+records
+hospital dashboard
+
+Do not allow the citizen frontend to directly mark itself discharged.
+
+---
+
+# 24. EMERGENCY COMPLETION
+
+After the complete workflow:
+
+Patient discharged/transport completed
+AND
+required operational tasks completed
+
+Dispatcher/hospital authorized user can complete the emergency.
+
+Example:
+
+ACTIVE
+    ↓
+COMPLETED
+
+When completed:
+
+- close active ambulance assignment
+- mark assignment completed
+- release ambulance
+- release driver
+- record endedAt
+- create final emergency event
+- notify authorized users
+
+Do not delete historical emergency information.
+
+---
+
+# 25. AUDIT LOG
+
+Every important action must generate an audit/event record.
+
+Examples:
+
+EMERGENCY_CREATED
+
+EMERGENCY_ROUTED
+
+AMBULANCE_ASSIGNED
+
+ASSIGNMENT_ACCEPTED
+
+LOCATION_UPDATED
+
+PATIENT_PICKED_UP
+
+PATIENT_ARRIVED_HOSPITAL
+
+PATIENT_ADMITTED
+
+TREATMENT_CREATED
+
+DIAGNOSTIC_CREATED
+
+DISCHARGE_AUTHORIZED
+
+BILL_CREATED
+
+PAYMENT_RECEIVED
+
+EMERGENCY_COMPLETED
+
+Audit events should include:
+
+- event ID
+- event type
+- actor
+- timestamp
+- related entity
+- relevant safe description
+
+Never expose sensitive audit data to unauthorized users.
+
+---
+
+# 26. DATABASE DESIGN
+
+Use relational integrity.
+
+Core entities should include at least:
+
+User
+
+Role
+
+Hospital
+
+HospitalStaff
+
+Patient
+
+FamilyRelationship / PatientDelegation
+
+Emergency
+
+EmergencyEvent
+
+Ambulance
+
+Driver
+
+AmbulanceAssignment
+
+AmbulanceLocation
+
+Admission
+
+Treatment
+
+Diagnostic
+
+Discharge
+
+Bill
+
+BillItem
+
+Payment
+
+Insurance
+
+Notification
+
+Audit/Event records
+
+Use:
+
+UUID identifiers
+
+foreign keys
+
+timestamps
+
+status enums
+
+createdAt
+
+updatedAt
+
+appropriate indexes
+
+unique constraints
+
+check constraints where appropriate
+
+transactional operations
+
+Do not duplicate sensitive data unnecessarily.
+
+---
+
+# 27. CONCURRENCY / TRANSACTION SAFETY
+
+This is critical.
+
+Example:
+
+Two dispatchers attempt to assign Ambulance A.
+
+Only ONE assignment may succeed.
+
+Backend must enforce this using:
+
+database constraints
+transaction boundaries
+locking/atomic updates where required
+
+Similarly:
+
+Two doctors must not create conflicting duplicate admissions.
+
+Two payment requests must not accidentally double-charge.
+
+Two drivers must not accept the same assignment.
+
+---
+
+# 28. SECURITY
+
+Implement:
+
+HTTPS in production
+
+secure authentication
+
+RBAC
+
+resource-level authorization
+
+hospital-level isolation
+
+patient-level authorization
+
+PHI protection
+
+input validation
+
+SQL injection protection
+
+CSRF protection where applicable
+
+rate limiting where appropriate
+
+secure headers
+
+CORS restricted to known clients
+
+secure secrets through environment variables
+
+no secrets committed to Git
+
+no Supabase service-role key in Android
+
+no Supabase service-role key in browser JavaScript
+
+no AI provider secret in frontend
+
+audit sensitive actions
+
+---
+
+# 29. API DESIGN
+
+Use REST APIs with consistent responses.
+
+Example:
+
+POST /api/auth/login
+
+POST /api/emergencies
+
+GET /api/emergencies/{id}
+
+POST /api/emergencies/{id}/assign
+
+POST /api/assignments/{id}/accept
+
+POST /api/ambulances/{id}/location
+
+POST /api/emergencies/{id}/status
+
+POST /api/admissions
+
+POST /api/treatments
+
+POST /api/diagnostics
+
+POST /api/discharges
+
+POST /api/bills
+
+POST /api/bills/{id}/items
+
+GET /api/bills/{id}
+
+POST /api/payments
+
+Only implement endpoints that match the existing backend architecture and database model. Do not create duplicate APIs when an existing endpoint already handles the operation.
+
+---
+
+# 30. ERROR HANDLING
+
+Frontend must properly handle:
+
+400 validation error
+
+401 unauthenticated
+
+403 unauthorized
+
+404 not found
+
+409 workflow/conflict
+
+422 business validation where appropriate
+
+429 rate limit
+
+500 server error
+
+network timeout
+
+offline state
+
+expired session
+
+Example:
+
+403:
+
+"You do not have permission to perform this action."
+
+409:
+
+"Ambulance is no longer available. Please select another ambulance."
+
+Do not expose stack traces or database errors to users.
+
+---
+
+# 31. OFFLINE / NETWORK FAILURE
+
+Android must gracefully handle temporary network loss.
+
+Emergency requests are special.
+
+Never show:
+
+"Emergency sent"
+
+until the backend confirms creation.
+
+If network fails:
+
+"Unable to contact emergency service. Retry."
+
+Avoid creating duplicate emergency requests during retries.
+
+Use idempotency where appropriate for critical operations.
+
+---
+
+# 32. DATA FLOW EXAMPLE — COMPLETE SOS
+
+Implement this complete flow:
+
+Citizen presses SOS
+
+        ↓
+
+Android validates local input
+
+        ↓
+
+POST /api/emergencies
+
+        ↓
+
+Backend authenticates citizen
+
+        ↓
+
+Backend verifies patient authorization
+
+        ↓
+
+Backend validates location
+
+        ↓
+
+Backend creates emergency
+
+        ↓
+
+Database transaction commits
+
+        ↓
+
+EMERGENCY_CREATED event
+
+        ↓
+
+Hospital/dispatch routing
+
+        ↓
+
+Dispatcher notification
+
+        ↓
+
+Dispatcher selects ambulance + driver
+
+        ↓
+
+Assignment created
+
+        ↓
+
+Driver notification
+
+        ↓
+
+Driver accepts
+
+        ↓
+
+Dispatcher notified
+
+        ↓
+
+Driver travels to patient
+
+        ↓
+
+Location updates
+
+        ↓
+
+Patient pickup
+
+        ↓
+
+Hospital receives ETA/status
+
+        ↓
+
+Driver arrives hospital
+
+        ↓
+
+Hospital notification
+
+        ↓
+
+Doctor/nurse receives patient
+
+        ↓
+
+Admission
+
+        ↓
+
+Treatment / Diagnostics
+
+        ↓
+
+Discharge authorization
+
+        ↓
+
+Billing
+
+        ↓
+
+Payment / Insurance
+
+        ↓
+
+Emergency completion
+
+        ↓
+
+Assignment closed
+
+        ↓
+
+Ambulance released
+
+        ↓
+
+Driver released
+
+        ↓
+
+Final audit event
+
+---
+
+# 33. REAL-TIME EVENT MODEL
+
+Use a centralized event model.
+
+Example:
+
+{
+  "eventType": "AMBULANCE_ASSIGNED",
+  "emergencyId": "...",
+  "assignmentId": "...",
+  "hospitalId": "...",
+  "timestamp": "..."
+}
+
+Backend determines who is allowed to receive the event.
+
+Never broadcast every event to every connected client.
+
+Example:
+
+Citizen receives:
+
+- emergency status
+- ambulance status
+- authorized ETA
+
+Driver receives:
+
+- assigned emergency
+- pickup information
+- hospital destination
+
+Dispatcher receives:
+
+- emergency
+- ambulance
+- driver
+- location
+- operational status
+
+Doctor receives:
+
+- authorized patient/emergency information
+
+Billing receives:
+
+- billing-related information
+
+---
+
+# 34. HOSPITAL ISOLATION
+
+Hospital A and Hospital B are independent tenants.
+
+Every hospital-scoped request must validate hospital membership.
+
+Example:
+
+Hospital A doctor requests:
+
+GET /api/patients/{patientId}
+
+Backend must verify:
+
+doctor belongs to Hospital A
+AND
+doctor has authorization for that patient.
+
+Never rely on:
+
+hospitalId=HospitalA
+
+from the frontend alone.
+
+---
+
+# 35. FRONTEND STATE MANAGEMENT
+
+The Android and web applications should maintain state based on backend responses/events.
+
+Example:
+
+Emergency state:
+
+CREATED
+
+ROUTED
+
+DISPATCHING
+
+AMBULANCE_ASSIGNED
+
+DRIVER_ACCEPTED
+
+EN_ROUTE
+
+ARRIVED
+
+PICKED_UP
+
+ARRIVED_HOSPITAL
+
+ADMITTED
+
+UNDER_TREATMENT
+
+DISCHARGE_AUTHORIZED
+
+BILLING
+
+COMPLETED
+
+Frontend must not invent states that don't exist in backend.
+
+---
+
+# 36. UI INTEGRATION RULE
+
+DO NOT redesign the UI.
+
+Instead:
+
+1. Inspect the existing Stitch design.
+2. Identify each screen.
+3. Identify required backend data.
+4. Connect that screen to the correct API.
+5. Implement loading state.
+6. Implement success state.
+7. Implement empty state.
+8. Implement error state.
+9. Implement authorization behavior.
+10. Implement real-time updates.
+11. Preserve the existing Stitch design exactly as much as practical.
+
+The UI is already designed.
+
+Your job is to make it functional.
+
+---
+
+# 37. DEVELOPMENT ORDER
+
+Build in this order:
+
+PHASE 1
+Backend foundation
+
+- database
+- entities
+- repositories
+- services
+- authentication
+- authorization
+- migrations
+
+PHASE 2
+Emergency workflow
+
+- SOS
+- emergency creation
+- routing
+- assignment
+- driver workflow
+- location
+- hospital alerts
+
+PHASE 3
+Hospital workflow
+
+- dispatch
+- admission
+- doctor workflow
+- treatment
+- diagnostics
+- discharge
+
+PHASE 4
+Billing
+
+- bills
+- bill items
+- payments
+- insurance
+
+PHASE 5
+Notifications
+
+- WebSocket/SSE
+- push notifications
+- in-app notifications
+
+PHASE 6
+AI
+
+- AI gateway
+- PHI authorization
+- safe AI actions
+- voice workflow
+
+PHASE 7
+Security
+
+- authorization audit
+- tenant isolation
+- PHI protection
+- rate limiting
+- secret management
+
+PHASE 8
+Testing
+
+- unit tests
+- integration tests
+- API tests
+- authorization tests
+- workflow tests
+- concurrency tests
+- end-to-end emergency test
+
+PHASE 9
+Deployment
+
+- production backend
+- HTTPS
+- environment variables
+- database configuration
+- monitoring
+- logging
+- backup/recovery
+
+---
+
+# 38. TEST THE COMPLETE EMERGENCY SCENARIO
+
+The final implementation must be able to demonstrate:
+
+Citizen creates SOS.
+
+↓
+
+Backend creates emergency.
+
+↓
+
+Correct hospital receives alert.
+
+↓
+
+Dispatcher sees emergency.
+
+↓
+
+Dispatcher assigns available ambulance + driver.
+
+↓
+
+Correct driver receives assignment.
+
+↓
+
+Driver accepts.
+
+↓
+
+Dispatcher receives acceptance.
+
+↓
+
+Driver location updates.
+
+↓
+
+Driver arrives.
+
+↓
+
+Hospital receives arrival event.
+
+↓
+
+Doctor receives patient notification.
+
+↓
+
+Doctor admits patient.
+
+↓
+
+Treatment/diagnostic records are created.
+
+↓
+
+Doctor authorizes discharge.
+
+↓
+
+Billing creates bill.
+
+↓
+
+Payment is recorded.
+
+↓
+
+Emergency is completed.
+
+↓
+
+Ambulance becomes available.
+
+↓
+
+Driver becomes available.
+
+↓
+
+Audit trail contains the complete workflow.
+
+Every step must be validated by backend authorization.
+
+---
+
+# 39. IMPORTANT IMPLEMENTATION RULE
+
+Do not fake functionality merely to make the UI appear functional.
+
+Do not create mock success responses for production functionality.
+
+If an API is not implemented, clearly isolate it behind an interface/service and mark it as pending rather than pretending it works.
+
+Use real backend data wherever the backend functionality exists.
+
+Use demo/simulation mode only where explicitly designated.
+
+---
+
+# 40. FINAL ACCEPTANCE CRITERIA
+
+The system is considered functionally complete when:
+
+- Citizen can create emergency.
+- Backend validates authorization.
+- Emergency reaches the correct hospital.
+- Dispatcher receives it.
+- Dispatcher can assign ambulance/driver.
+- Driver receives assignment.
+- Driver can accept.
+- Driver can update location/status.
+- Hospital receives real-time updates.
+- Doctor can access authorized patient.
+- Doctor can admit patient.
+- Clinical workflow works.
+- Discharge workflow works.
+- Billing works.
+- Payment workflow works.
+- Insurance workflow is isolated and authorized.
+- Emergency can be completed.
+- Ambulance and driver are released.
+- Audit trail is maintained.
+- Unauthorized users receive 401/403.
+- Hospital data is isolated.
+- PHI is protected.
+- Critical operations are transactional.
+- Duplicate assignments/payments are prevented.
+- Android and hospital web both communicate through the same backend.
+- Existing Stitch UI/UX is preserved.
+
+Do not redesign the application.
+
+Implement the functionality behind the existing design.
